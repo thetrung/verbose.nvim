@@ -252,6 +252,12 @@ function M.parse_lines(lines, filepath)
     local trimmed = trim(raw_line)
     if trimmed:sub(1, 1) == "'" then
       table.insert(pending_doc, trim(trimmed:sub(2)))
+    elseif trimmed:match("^Description%s+\"") then
+      -- Description "..." doc-comment: capture the string literal content
+      local desc = trim(strip_comment(raw_line)):match('^Description%s+"([^"]*)"')
+      if desc then
+        table.insert(pending_doc, desc)
+      end
     elseif trimmed == "" then
       pending_doc = {}
     else

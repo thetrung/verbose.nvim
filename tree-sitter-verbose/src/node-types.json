@@ -241,6 +241,10 @@
           "named": true
         },
         {
+          "type": "description_statement",
+          "named": true
+        },
+        {
           "type": "dim_statement",
           "named": true
         },
@@ -333,6 +337,22 @@
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "description_statement",
+    "named": true,
+    "fields": {
+      "text": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "string_literal",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {
@@ -567,6 +587,10 @@
           "named": true
         },
         {
+          "type": "description_statement",
+          "named": true
+        },
+        {
           "type": "dim_statement",
           "named": true
         },
@@ -652,6 +676,10 @@
         },
         {
           "type": "assignment_statement",
+          "named": true
+        },
+        {
+          "type": "description_statement",
           "named": true
         },
         {
@@ -754,6 +782,10 @@
         },
         {
           "type": "assignment_statement",
+          "named": true
+        },
+        {
+          "type": "description_statement",
           "named": true
         },
         {
@@ -902,6 +934,10 @@
         },
         {
           "type": "assignment_statement",
+          "named": true
+        },
+        {
+          "type": "description_statement",
           "named": true
         },
         {
@@ -1212,6 +1248,10 @@
           "named": true
         },
         {
+          "type": "description_statement",
+          "named": true
+        },
+        {
           "type": "dim_statement",
           "named": true
         },
@@ -1430,6 +1470,10 @@
           "named": true
         },
         {
+          "type": "description_statement",
+          "named": true
+        },
+        {
           "type": "dim_statement",
           "named": true
         },
@@ -1528,6 +1572,10 @@
         },
         {
           "type": "assignment_statement",
+          "named": true
+        },
+        {
+          "type": "description_statement",
           "named": true
         },
         {
@@ -1702,6 +1750,10 @@
           "named": true
         },
         {
+          "type": "description_statement",
+          "named": true
+        },
+        {
           "type": "dim_statement",
           "named": true
         },
@@ -1808,6 +1860,10 @@
         },
         {
           "type": "assignment_statement",
+          "named": true
+        },
+        {
+          "type": "description_statement",
           "named": true
         },
         {
@@ -1983,6 +2039,10 @@
   },
   {
     "type": "Declare",
+    "named": false
+  },
+  {
+    "type": "Description",
     "named": false
   },
   {

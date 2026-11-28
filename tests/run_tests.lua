@@ -64,6 +64,57 @@ check("All Tree-sitter queries (highlights, locals, folds, indents) compile clea
   end
 end)
 
+check("Description doc-comments are parsed and shown on hover", function()
+  vim.treesitter.language.add("verbose", { path = vim.fs.joinpath(vim.fn.getcwd(), "parser", "verbose.so") })
+
+  -- 1. Grammar parses Description statements (top-level and in-block) without errors
+  local sample = [[
+Description "Adds two integers together"
+Public Function AddTwo(a As Integer, b As Integer) As Integer
+  Description "Local loop variable"
+  Dim i As Integer = 0
+  Return a + b
+End Function
+]]
+  local parser = vim.treesitter.get_string_parser(sample, "verbose")
+  local root = parser:parse()[1]:root()
+  assert(not root:has_error(), "Tree-sitter reported syntax errors for Description: " .. root:sexpr())
+
+  -- 2. Index captures Description into doc; hover shows it for functions & statics
+  local tmp = vim.fn.tempname()
+  vim.fn.mkdir(tmp, "p")
+  vim.fn.writefile({
+    'Description "Adds two integers together"',
+    'Public Function AddTwo(a As Integer, b As Integer) As Integer',
+    '  Return a + b',
+    'End Function',
+    'Description "The global counter of increments"',
+    'Public Static g_incCount = 0 As Integer',
+  }, tmp .. "/desc.vb")
+
+  index.clear_cache()
+  local path = tmp .. "/desc.vb"
+  local graph = index.collect_graph(path, nil)
+  assert(graph.functions["AddTwo"] ~= nil, "AddTwo not indexed")
+  assert(graph.functions["AddTwo"].doc == "Adds two integers together",
+    "Expected doc on AddTwo, got " .. tostring(graph.functions["AddTwo"].doc))
+  assert(graph.statics["g_incCount"] ~= nil, "g_incCount not indexed")
+  assert(graph.statics["g_incCount"].doc == "The global counter of increments",
+    "Expected doc on g_incCount, got " .. tostring(graph.statics["g_incCount"].doc))
+
+  local uri = vim.uri_from_fname(path)
+  -- hover on `AddTwo` (line index 1, col 16)
+  local hov = lsp.compute_hover(uri, 1, 16)
+  assert(hov ~= nil and hov.contents.value:find("Adds two integers together", 1, true),
+    "Expected Description text in hover for AddTwo")
+  -- hover on `g_incCount` (line index 5, col 15)
+  local hov2 = lsp.compute_hover(uri, 5, 15)
+  assert(hov2 ~= nil and hov2.contents.value:find("The global counter of increments", 1, true),
+    "Expected Description text in hover for g_incCount")
+
+  vim.fn.delete(tmp, "rf")
+end)
+
 check("Recursive Include graph cache indexes multi-file project", function()
   local tmp = vim.fn.tempname()
   vim.fn.mkdir(tmp .. "/src", "p")

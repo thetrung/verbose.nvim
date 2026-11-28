@@ -25,6 +25,9 @@
   "Test"
 ] @keyword
 
+; Descriptions
+(description_statement "Description" @keyword)
+
 [
   "Function"
   "Sub"

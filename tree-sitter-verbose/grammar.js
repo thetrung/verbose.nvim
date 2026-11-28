@@ -173,7 +173,14 @@ module.exports = grammar({
     array_bounds: $ => seq("(", optional($.expression), ")"),
 
     // --- Statements ---
+    description_statement: $ => seq(
+      "Description",
+      field("text", $.string_literal),
+      $._newline,
+    ),
+
     _statement: $ => choice(
+      $.description_statement,
       $.dim_statement,
       $.static_declaration,
       $.if_statement,

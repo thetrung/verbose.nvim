@@ -11,7 +11,7 @@ Full-featured **Neovim** plugin for **[VerBose-Lang](https://github.com/thetrung
     - `Enum.` member & unqualified enum member completion
     - `Include "..."` file path completion
     - Included functions, subs, C `Declare`s, structs, enums, statics, locals, types, builtins & keywords
-  - **Go-to-definition (`gd`)** & **Hover (`K`)** across transitively `Include`d files, nested struct fields (`ship.tf.pos.z`, `.x` in `With`), locals, and `Include "..."` paths
+  - **Go-to-definition (`gd`)** & **Hover (`K`)** across transitively `Include`d files, nested struct fields (`ship.tf.pos.z`, `.x` in `With`), locals, and `Include "..."` paths; **`Description "..."` doc-comments** are captured and shown on hover for functions, subs, structs, enums, statics, and declares (also via `'` comment lines)
   - **Document symbols** outline & **Signature help** parameter hints
   - **Live Compiler Diagnostics** via `verbose --emit-only` on open & save
 - **Built-in VerBose Compiler Installer (`:VerboseInstall`)**: Downloads the latest platform release binary directly from [thetrung/verbose-lang Releases](https://github.com/thetrung/verbose-lang/releases/latest) (Linux x86-64/arm64, macOS arm64, Windows x86-64) and compiles the Tree-sitter parser.
