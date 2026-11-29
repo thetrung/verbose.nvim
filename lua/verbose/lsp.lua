@@ -768,6 +768,31 @@ function M.compute_signature_help(uri, line0, col0)
     }
   end
 
+  -- `Type With (` constructor — show all struct fields as parameters
+  if fname == "With" then
+    local wtype = before:sub(1, open_pos - 1):match("([A-Za-z_][A-Za-z0-9_]*)%s+With%s*$")
+    if wtype and graph.structs[wtype] then
+      local params = {}
+      for _, f in ipairs(graph.structs[wtype].fields) do
+        table.insert(params, { label = f.name .. " As " .. f.type })
+      end
+      local labels = {}
+      for _, p in ipairs(params) do
+        table.insert(labels, p.label)
+      end
+      return {
+        signatures = {
+          {
+            label = wtype .. " With (" .. table.concat(labels, ", ") .. ")",
+            parameters = params,
+          },
+        },
+        activeSignature = 0,
+        activeParameter = math.min(commas, math.max(0, #params - 1)),
+      }
+    end
+  end
+
   return nil
 end
 

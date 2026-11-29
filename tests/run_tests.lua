@@ -397,6 +397,52 @@ check("Signature help shows index parameter for array statics", function()
   vim.fn.delete(tmp, "rf")
 end)
 
+check("Signature help shows fields for struct With constructor", function()
+  local tmp = vim.fn.tempname()
+  vim.fn.mkdir(tmp, "p")
+  vim.fn.writefile({
+    "Public Structure Ship",
+    "  Dim pos As Integer",
+    "  Dim shield As Single",
+    "End Structure",
+    "Public Function use() As Integer",
+    "  Dim s As Ship = Ship With (",
+    "  Return 0",
+    "End Function",
+  }, tmp .. "/main.vb")
+
+  index.clear_cache()
+  local uri = vim.uri_from_fname(tmp .. "/main.vb")
+
+  -- Inside Ship With ( -> show all fields as parameters
+  local sig = lsp.compute_signature_help(uri, 5, #"  Dim s As Ship = Ship With (")
+  assert(sig ~= nil, "Expected signature help for With constructor")
+  assert(sig.signatures[1].parameters[1] and sig.signatures[1].parameters[1].label == "pos As Integer",
+    "Expected 'pos As Integer' parameter")
+  assert(sig.signatures[1].parameters[2] and sig.signatures[1].parameters[2].label == "shield As Single",
+    "Expected 'shield As Single' parameter")
+  assert(sig.signatures[1].label:find("Ship With", 1, true), "Expected struct name in signature label")
+
+  -- With block form (no parens) -> no signature help
+  vim.fn.writefile({
+    "Public Structure Ship",
+    "  Dim pos As Integer",
+    "  Dim shield As Single",
+    "End Structure",
+    "Public Function use() As Integer",
+    "  With s",
+    "    .pos =",
+    "  End With",
+    "  Return 0",
+    "End Function",
+  }, tmp .. "/main.vb")
+  index.clear_cache()
+  local block_sig = lsp.compute_signature_help(uri, 5, #"  With s")
+  assert(block_sig == nil, "Expected no signature help for With block")
+
+  vim.fn.delete(tmp, "rf")
+end)
+
 print(string.format("\nSummary: %d/%d tests passed, %d failed.", passed, passed + failed, failed))
 if failed > 0 then
   vim.cmd("cquit 1")
