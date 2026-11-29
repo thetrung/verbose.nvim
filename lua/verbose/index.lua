@@ -89,20 +89,23 @@ local function parse_grouped_decls(spec)
       end
     end
 
+    -- `name()` on the left marks an array (e.g. `cg_bufs() As CgDbgLoc`)
+    local is_array = name and left:match("^" .. name .. "%s*%(") ~= nil or false
+
     if name then
       if ty then
         for _, p in ipairs(pending) do
-          table.insert(out, { name = p, type = ty })
+          table.insert(out, { name = p.name, type = ty, is_array = p.is_array })
         end
         pending = {}
-        table.insert(out, { name = name, type = ty })
+        table.insert(out, { name = name, type = ty, is_array = is_array })
       else
-        table.insert(pending, name)
+        table.insert(pending, { name = name, is_array = is_array })
       end
     end
   end
   for _, p in ipairs(pending) do
-    table.insert(out, { name = p, type = "Any" })
+    table.insert(out, { name = p.name, type = "Any", is_array = p.is_array })
   end
   return out
 end
@@ -550,6 +553,7 @@ function M.parse_lines(lines, filepath)
                 name = decl.name,
                 kind = "Static",
                 type = decl.type,
+                is_array = decl.is_array,
                 is_private = (svis == "Private"),
                 line = lnum,
                 col = (raw_line:find(decl.name, 1, true) or 1),

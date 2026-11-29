@@ -366,6 +366,37 @@ check("Nested types, nested With, inline With(...), lexical blocks, Task(T), and
   vim.fn.delete(tmp, "rf")
 end)
 
+check("Signature help shows index parameter for array statics", function()
+  local tmp = vim.fn.tempname()
+  vim.fn.mkdir(tmp, "p")
+  vim.fn.writefile({
+    "Public Static cg_bufs() As Integer",
+    "Public Static cg_count = 0",
+    "Public Function use() As Integer",
+    "  Dim v As Integer = cg_bufs(",
+    "  Dim w As Integer = cg_count(",
+    "  Return v",
+    "End Function",
+  }, tmp .. "/main.vb")
+
+  index.clear_cache()
+  local uri = vim.uri_from_fname(tmp .. "/main.vb")
+
+  -- Inside cg_bufs( -> array static, show index parameter
+  local sig = lsp.compute_signature_help(uri, 3, #"  Dim v As Integer = cg_bufs(")
+  assert(sig ~= nil, "Expected signature help for array static")
+  assert(sig.signatures[1].parameters[1] and sig.signatures[1].parameters[1].label == "index As Integer",
+    "Expected 'index As Integer' parameter")
+  assert(sig.signatures[1].label:find("cg_bufs", 1, true), "Expected static name in signature label")
+  assert(sig.signatures[1].label:find("As Integer", 1, true), "Expected element type in signature label")
+
+  -- Scalar static -> no signature help
+  local scalar_sig = lsp.compute_signature_help(uri, 4, #"  Dim w As Integer = cg_count(")
+  assert(scalar_sig == nil, "Expected no signature help for scalar static")
+
+  vim.fn.delete(tmp, "rf")
+end)
+
 print(string.format("\nSummary: %d/%d tests passed, %d failed.", passed, passed + failed, failed))
 if failed > 0 then
   vim.cmd("cquit 1")

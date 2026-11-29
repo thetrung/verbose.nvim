@@ -734,24 +734,41 @@ function M.compute_signature_help(uri, line0, col0)
 
   local graph = index.collect_graph(path, lines)
   local fn = graph.functions[fname]
-  if not fn then return nil end
+  if fn then
+    local params = {}
+    for _, p in ipairs(fn.param_list or {}) do
+      table.insert(params, { label = p.name .. " As " .. p.type })
+    end
 
-  local params = {}
-  for _, p in ipairs(fn.param_list or {}) do
-    table.insert(params, { label = p.name .. " As " .. p.type })
+    return {
+      signatures = {
+        {
+          label = fn.sig,
+          documentation = fn.doc,
+          parameters = params,
+        },
+      },
+      activeSignature = 0,
+      activeParameter = math.min(commas, math.max(0, #params - 1)),
+    }
   end
 
-  return {
-    signatures = {
-      {
-        label = fn.sig,
-        documentation = fn.doc,
-        parameters = params,
+  -- Array statics use `name(...)` for indexing, not a call — show the index parameter
+  local st = graph.statics[fname]
+  if st and st.is_array then
+    return {
+      signatures = {
+        {
+          label = fname .. "(index As Integer) As " .. st.type,
+          parameters = { { label = "index As Integer" } },
+        },
       },
-    },
-    activeSignature = 0,
-    activeParameter = math.min(commas, math.max(0, #params - 1)),
-  }
+      activeSignature = 0,
+      activeParameter = 0,
+    }
+  end
+
+  return nil
 end
 
 -- Run `verbose --emit-only` asynchronously to populate real compiler diagnostics
