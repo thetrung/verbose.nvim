@@ -336,6 +336,12 @@ check("Nested types, nested With, inline With(...), lexical blocks, Task(T), and
   local call_items = lsp.compute_completions(uri, 4, #"  Dim deep As Single = fleet(")
   assert(not has_label(call_items, "tf"), "Expected no struct fields inside fleet(")
 
+  -- 5d. Value position inside `Ship With (` (right after `=`) -> general completion,
+  -- so types/locals are suggested but not the struct fields
+  local val_items = lsp.compute_completions(uri, 14, #"    .tf = ")
+  assert(has_label(val_items, "Transform"), "Expected type 'Transform' in value position completion")
+  assert(not has_label(val_items, "tf"), "Expected no struct field 'tf' in value position completion")
+
   -- 6. Lexical block shadowing: `item` is Vec3 in If branch (line 22) and Ship in Else branch (line 25)
   local if_items = lsp.compute_completions(uri, 21, #"    item.")
   assert(has_label(if_items, "x") and not has_label(if_items, "shield"), "Expected item to be Vec3 in If branch")

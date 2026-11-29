@@ -405,14 +405,19 @@ function M.compute_completions(uri, line0, col0)
   if dot_kind ~= "bare_dot" then
     local init_ty = resolve_inline_with_init_type(lines, lnum, col0, graph)
     if init_ty and graph.structs[init_ty] then
-      for _, f in ipairs(graph.structs[init_ty].fields) do
-        table.insert(items, {
-          label = f.name,
-          kind = 5, -- Field
-          detail = "(" .. init_ty .. " With) " .. f.name .. " As " .. f.type,
-        })
+      -- Value position (right after `=`) falls through to general completion so
+      -- locals/functions/types are suggested; otherwise we're typing a field name.
+      local trimmed = before_ident:gsub("%s+$", "")
+      if trimmed:sub(-1) ~= "=" then
+        for _, f in ipairs(graph.structs[init_ty].fields) do
+          table.insert(items, {
+            label = f.name,
+            kind = 5, -- Field
+            detail = "(" .. init_ty .. " With) " .. f.name .. " As " .. f.type,
+          })
+        end
+        return items
       end
-      return items
     end
   end
 
