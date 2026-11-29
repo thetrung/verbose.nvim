@@ -198,6 +198,41 @@ check("Recursive Include graph cache indexes multi-file project", function()
   vim.fn.delete(tmp, "rf")
 end)
 
+check("verbose.toml entry roots the symbol graph across leaf files", function()
+  local tmp = vim.fn.tempname()
+  vim.fn.mkdir(tmp .. "/src", "p")
+  vim.fn.writefile({
+    "Public Structure Point",
+    "  Dim x, y As Integer",
+    "End Structure",
+  }, tmp .. "/src/point.vb")
+  vim.fn.writefile({
+    'Include "point.vb"',
+    "Public Function make() As Integer",
+    "  Dim p As Point",
+    "  Return 0",
+    "End Function",
+  }, tmp .. "/main.vb")
+  vim.fn.writefile({
+    'entry = "main.vb"',
+  }, tmp .. "/verbose.toml")
+
+  index.clear_cache()
+
+  -- find_entry resolves the entry from verbose.toml
+  local entry = index.find_entry(tmp .. "/src/point.vb")
+  assert(entry == vim.fs.joinpath(tmp, "main.vb"),
+    "Expected find_entry to return main.vb, got " .. tostring(entry))
+
+  -- Open the leaf file (point.vb, no includes). The entry's symbols should still
+  -- be visible because the graph is rooted at the project entry, not the leaf.
+  local graph = index.collect_graph(tmp .. "/src/point.vb")
+  assert(graph.functions["make"] ~= nil, "Expected entry function 'make' visible from leaf file")
+  assert(graph.structs["Point"] ~= nil, "Expected struct 'Point' visible from leaf file")
+
+  vim.fn.delete(tmp, "rf")
+end)
+
 check("Installer resolves platform asset & download URL for latest VerBose release", function()
   local asset, bin = installer.platform_asset()
   assert(asset ~= "" and bin ~= "", "Empty platform asset")

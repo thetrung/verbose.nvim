@@ -670,6 +670,28 @@ function M.index_file(filepath, override_lines)
   return entry
 end
 
+-- Find the project entry file. If the project has a verbose.toml, use its
+-- `entry` field (relative to the project root). Returns nil otherwise.
+function M.find_entry(filepath)
+  local root = M.find_project_root(filepath)
+  local toml = vim.fs.joinpath(root, "verbose.toml")
+  if vim.fn.filereadable(toml) == 1 then
+    local ok, lines = pcall(vim.fn.readfile, toml)
+    if ok and lines then
+      for _, line in ipairs(lines) do
+        local entry = line:match('^%s*entry%s*=%s*"([^"]+)"')
+        if entry then
+          local p = vim.fs.joinpath(root, entry)
+          if vim.fn.filereadable(p) == 1 then
+            return p
+          end
+        end
+      end
+    end
+  end
+  return nil
+end
+
 -- Build aggregated workspace index for a root buffer + all transitively Included files
 function M.collect_graph(filepath, override_lines)
   local root_abs = norm_path(filepath)
@@ -716,26 +738,37 @@ function M.collect_graph(filepath, override_lines)
     end
   end
 
-  local function walk(path, is_root, lines_opt)
+  local function walk(path)
     local abs = norm_path(path)
     if visited[abs] then return end
     visited[abs] = true
 
+    -- Use in-editor buffer lines for the opened file (wherever it appears); disk otherwise.
+    local lines_opt = (abs == root_abs) and override_lines or nil
     local entry = M.index_file(abs, lines_opt)
     if not entry then return end
-    if is_root then result.root = entry end
+    if abs == root_abs then
+      result.root = entry
+    end
 
     -- Index included files first so local definitions override cleanly
     for _, inc in ipairs(entry.includes) do
       local target = M.resolve_include(abs, inc.raw)
       if target then
-        walk(target, false, nil)
+        walk(target)
       end
     end
-    merge(entry, is_root)
+    merge(entry, (abs == root_abs))
   end
 
-  walk(root_abs, true, override_lines)
+  -- Root the walk at the project entry (from verbose.toml) so the full symbol graph
+  -- is visible regardless of which file is open. Without verbose.toml, fall back to
+  -- the opened file (single-file compile). The opened file is still the merge root
+  -- (private exposure) and result.root (line-based scope lookup).
+  local entry = M.find_entry(filepath) or root_abs
+  walk(entry)
+  -- Ensure the opened file is indexed even if it is not reachable from the entry.
+  walk(root_abs)
   return result
 end
 
