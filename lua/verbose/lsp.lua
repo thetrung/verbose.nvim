@@ -823,6 +823,24 @@ function M.run_diagnostics(bufnr)
   local path = vim.api.nvim_buf_get_name(bufnr)
   if path == "" or vim.fn.filereadable(path) ~= 1 then return end
 
+  -- Leaf modules (files Included by the project entry) cannot be compiled
+  -- standalone: the compiler treats the opened file as the entry point, so every
+  -- cross-file reference becomes a false "Semantic Type Error". Diagnostics are
+  -- only meaningful for the actual project entry (from verbose.toml), or when the
+  -- project has no entry (a standalone file).
+  local entry = index.find_entry(path)
+  if entry and vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
+      ~= vim.fs.normalize(vim.fn.fnamemodify(entry, ":p")) then
+    -- Leaf module: can't be compiled standalone (it's Included by the project
+    -- entry), so show a single info note instead of the false error dot.
+    vim.diagnostic.set(diag_ns, bufnr, {
+      { lnum = 0, col = 0, severity = vim.diagnostic.severity.INFO,
+        source = "verbose",
+        message = "Leaf module: diagnostics are handled via the project entry" },
+    }, {})
+    return
+  end
+
   local bin = installer.resolve_bin()
   if not bin then return end
 
