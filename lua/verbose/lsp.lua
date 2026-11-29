@@ -57,6 +57,10 @@ local BUILTINS = {
 local buf_docs = {}
 local diag_ns = vim.api.nvim_create_namespace("verbose_diagnostics")
 
+-- Buffers already announced as leaf modules (so the note shows once per open,
+-- not on every re-run of diagnostics).
+local leaf_notified = {}
+
 local function uri_to_path(uri)
   return vim.uri_to_fname(uri)
 end
@@ -832,12 +836,20 @@ function M.run_diagnostics(bufnr)
   if entry and vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
       ~= vim.fs.normalize(vim.fn.fnamemodify(entry, ":p")) then
     -- Leaf module: can't be compiled standalone (it's Included by the project
-    -- entry), so show a single info note instead of the false error dot.
+    -- entry), so show a single info note on line 1 instead of the false error
+    -- dot, and announce it once so the message is actually readable (nvim only
+    -- shows the diagnostic sign by default, not the message text).
     vim.diagnostic.set(diag_ns, bufnr, {
       { lnum = 0, col = 0, severity = vim.diagnostic.severity.INFO,
         source = "verbose",
         message = "Leaf module: diagnostics are handled via the project entry" },
     }, {})
+    if not leaf_notified[bufnr] then
+      leaf_notified[bufnr] = true
+      vim.notify("Leaf module: diagnostics are handled via the project entry", 1, {
+        group = "verbose",
+      })
+    end
     return
   end
 
