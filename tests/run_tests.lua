@@ -328,6 +328,14 @@ check("Nested types, nested With, inline With(...), lexical blocks, Task(T), and
   local outer_init = lsp.compute_completions(uri, 17, #"    .")
   assert(has_label(outer_init, "shield") and has_label(outer_init, "tf"), "Expected Ship fields inside outer Ship With (")
 
+  -- 5b. Inline `Ship With (` field completion right after the opening paren
+  local with_items = lsp.compute_completions(uri, 13, #"  Dim initShip As Ship = Ship With (")
+  assert(has_label(with_items, "tf") and has_label(with_items, "shield"), "Expected Ship fields inside Ship With (")
+
+  -- 5c. No struct fields inside a plain call's parens
+  local call_items = lsp.compute_completions(uri, 4, #"  Dim deep As Single = fleet(")
+  assert(not has_label(call_items, "tf"), "Expected no struct fields inside fleet(")
+
   -- 6. Lexical block shadowing: `item` is Vec3 in If branch (line 22) and Ship in Else branch (line 25)
   local if_items = lsp.compute_completions(uri, 21, #"    item.")
   assert(has_label(if_items, "x") and not has_label(if_items, "shield"), "Expected item to be Vec3 in If branch")

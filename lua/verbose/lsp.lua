@@ -401,6 +401,21 @@ function M.compute_completions(uri, line0, col0)
     end
   end
 
+  -- 2b. Inline `Type With ( ... )` constructor: offer struct fields while typing
+  if dot_kind ~= "bare_dot" then
+    local init_ty = resolve_inline_with_init_type(lines, lnum, col0, graph)
+    if init_ty and graph.structs[init_ty] then
+      for _, f in ipairs(graph.structs[init_ty].fields) do
+        table.insert(items, {
+          label = f.name,
+          kind = 5, -- Field
+          detail = "(" .. init_ty .. " With) " .. f.name .. " As " .. f.type,
+        })
+      end
+      return items
+    end
+  end
+
   -- 3. General completion: in-scope locals, functions, structs, enums, unqualified enum members, statics, builtins, types, keywords
   local added = {}
   local function push(item)
@@ -855,7 +870,7 @@ local function make_rpc_server()
           capabilities = {
             textDocumentSync = 1, -- Full sync
             completionProvider = {
-              triggerCharacters = { ".", '"' },
+              triggerCharacters = { ".", '"', "(" },
               resolveProvider = false,
             },
             definitionProvider = true,
