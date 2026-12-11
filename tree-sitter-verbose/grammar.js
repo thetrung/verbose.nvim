@@ -14,6 +14,8 @@ module.exports = grammar({
   conflicts: $ => [
     [$.primary_expression, $.struct_literal],
     [$.type_spec, $.array_type_spec],
+    [$.inline_return],
+    [$.if_statement],
   ],
 
   rules: {
@@ -197,18 +199,78 @@ module.exports = grammar({
       $.expression_statement,
     ),
 
-    if_statement: $ => seq(
-      "If",
-      field("condition", $.expression),
-      "Then",
-      $._newline,
-      repeat(choice($._statement, $._newline)),
-      optional(seq(
-        "Else",
+    if_statement: $ => choice(
+      // Block form: If cond Then <newline> ... [Else ...] End If
+      seq(
+        "If",
+        field("condition", $.expression),
+        "Then",
         $._newline,
         repeat(choice($._statement, $._newline)),
-      )),
-      "End", "If",
+        optional(seq(
+          "Else",
+          $._newline,
+          repeat(choice($._statement, $._newline)),
+        )),
+        "End", "If",
+      ),
+      // Single-line form: If cond Then stmt [Else stmt] (no End If needed)
+      seq(
+        "If",
+        field("condition", $.expression),
+        "Then",
+        $.inline_statement,
+        optional(seq("Else", $.inline_statement)),
+      ),
+    ),
+
+    // A statement used as a single-line If body (no trailing newline required).
+    // Deliberately excludes Dim/Static: their var_declarator/type_spec are
+    // disambiguated by the trailing newline in block form, which would create
+    // unresolvable LALR conflicts here.
+    inline_statement: $ => choice(
+      $.if_statement,
+      $.inline_assignment,
+      $.inline_expression,
+      $.inline_return,
+      $.inline_assert,
+      $.inline_label,
+      $.inline_goto,
+      $.inline_description,
+    ),
+
+    inline_assignment: $ => prec(1, seq(
+      field("left", $.expression),
+      "=",
+      field("right", $.expression),
+    )),
+
+    inline_expression: $ => $.expression,
+
+    inline_return: $ => seq(
+      "Return",
+      optional($.expression),
+    ),
+
+    inline_assert: $ => seq(
+      "Assert",
+      field("condition", $.expression),
+      optional(seq(",", field("message", $.expression))),
+    ),
+
+    inline_label: $ => seq(
+      "Label",
+      field("name", $.identifier),
+    ),
+
+    inline_goto: $ => seq(
+      "GoTo",
+      field("target", $.identifier),
+    ),
+
+    inline_description: $ => seq(
+      "Description",
+      field("text", $.string_literal),
     ),
 
     while_statement: $ => seq(
