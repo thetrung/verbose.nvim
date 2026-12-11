@@ -214,13 +214,23 @@ module.exports = grammar({
         )),
         "End", "If",
       ),
-      // Single-line form: If cond Then stmt [Else stmt] (no End If needed)
+      // Single-line form: If cond Then stmt [Else stmt] [End If].
+      // The trailing End If is optional (new single-line form) but allowed to
+      // keep the legacy one-line form `If cond Then stmt [Else stmt] End If`.
+      // Newlines may appear before Else and before the trailing End If to keep
+      // the legacy `If cond Then stmt <nl> End If` form valid.
       seq(
         "If",
         field("condition", $.expression),
         "Then",
         $.inline_statement,
-        optional(seq("Else", $.inline_statement)),
+        optional(seq(
+          optional($._newline),
+          "Else",
+          optional($._newline),
+          $.inline_statement,
+        )),
+        optional(seq(optional($._newline), "End", "If")),
       ),
     ),
 
