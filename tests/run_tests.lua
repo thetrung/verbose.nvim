@@ -457,6 +457,102 @@ check("Signature help shows fields for struct With constructor", function()
   vim.fn.delete(tmp, "rf")
 end)
 
+check("New grammar features parse cleanly and produce expected nodes", function()
+  vim.treesitter.language.add("verbose", { path = vim.fs.joinpath(vim.fn.getcwd(), "parser", "verbose.so") })
+  local sample = [[
+Public Structure Point(Of T)
+  Dim x, y As T
+End Structure
+
+Public Structure Vec
+  Dim x, y As Single
+End Structure
+
+Public Union Value
+  Case IntVal(val As Integer)
+  Case DblVal(d As Double)
+  Case Empty
+End Union
+
+Public Operator +(a As Vec, b As Vec) As Vec
+  Dim r As Vec
+  r.x = a.x + b.x
+  r.y = a.y + b.y
+  Return r
+End Operator
+
+Public Operator -(a As Vec) As Vec
+  Dim r As Vec
+  r.x = -a.x
+  r.y = -a.y
+  Return r
+End Operator
+
+Public Function GenericIdentity(Of T)(ByRef v As T) As T
+  Return v
+End Function
+
+Public Sub RunCallbacks(cb As FuncPtr(Integer) As Integer, done As SubPtr())
+  Dim n As Integer = 0
+  Defer
+    Printf("cleanup %d\n", n)
+  End Defer
+  Defer Assert n >= 0
+  While n < 10 Do
+    n = n + 1
+    If n = 3 Then
+      Continue
+    End If
+    If n = 7 Then
+      Break
+    End If
+  End While
+  cb(1)
+End Sub
+
+Public Sub Data()
+  Dim a(3) As Integer
+  Dim b = 1,
+      c = 2 As Integer
+  Dim p As Vec(1.0, 2.0)
+  Dim q As Point(Of Integer) = Point(Of Integer) With ( x = 1 )
+  Dim big As Integer = 1e5
+  Dim sci As Double = 2.5E+3
+  Dim neg As Double = -3.5e-2
+  Dim total As Integer = SizeOf(Integer) + SizeOf(Vec)
+  Dim arr As Pointer = ArenaAlloc(a, Integer, 4)
+  Dim fp As FuncPtr(Integer, Integer) As Integer
+  AtomicStore(AddressOf(a(0)), Integer, 42)
+  Dim ok As Boolean = AtomicCas(AddressOf(a(0)), Integer, 42, 7)
+  AtomicFence()
+  Dim s As String = $"sum={total}"
+  Printf("%d %s %d %d\n", total, s, _
+    b, c)
+  Match total With
+    Case 0 Then
+      Printf("zero\n")
+    Case Else
+      Printf("other\n")
+  End Match
+End Sub
+]]
+  local parser = vim.treesitter.get_string_parser(sample, "verbose")
+  local root = parser:parse()[1]:root()
+  assert(not root:has_error(), "Tree-sitter reported syntax errors: " .. root:sexpr())
+  local sexpr = root:sexpr()
+  for _, t in ipairs({
+    "union_declaration", "union_variant",
+    "operator_declaration",
+    "generic_params", "generic_type",
+    "funcptr_type", "fp_param",
+    "defer_statement",
+    "break_statement", "continue_statement",
+    "var_decl_list", "positional_struct_init",
+  }) do
+    assert(sexpr:find("(" .. t, 1, true), "Expected node '" .. t .. "' in parse tree")
+  end
+end)
+
 print(string.format("\nSummary: %d/%d tests passed, %d failed.", passed, passed + failed, failed))
 if failed > 0 then
   vim.cmd("cquit 1")
