@@ -553,6 +553,92 @@ End Sub
   end
 end)
 
+check("tree-sitter augmentation indexes unions, operators, and generic signatures", function()
+  vim.treesitter.language.add("verbose", { path = vim.fs.joinpath(vim.fn.getcwd(), "parser", "verbose.so") })
+  local tmp = vim.fn.tempname()
+  vim.fn.mkdir(tmp, "p")
+  local path = tmp .. "/main.vb"
+  -- 0-indexed lines:
+  --  0 Description | 1 Union Msg | 2 Case Ping | 3 Case Pong | 4 End Union
+  --  5 Structure Vec | 6 fields | 7 End Structure
+  --  8 Operator + | 9 body | 10 End Operator
+  -- 11 GenericIdentity(Of T) | 12 body | 13 End Function
+  -- 14 UseIt | 15 Dim m As Msg | 16 Dim q = Msg. | 17 Return | 18 End Function
+  vim.fn.writefile({
+    'Description "A tagged message"',
+    'Public Union Msg',
+    '  Case Ping',
+    '  Case Pong(n As Integer)',
+    'End Union',
+    'Public Structure Vec',
+    '  Dim x, y As Single',
+    'End Structure',
+    'Public Operator +(a As Vec, b As Vec) As Vec',
+    '  Return a',
+    'End Operator',
+    'Public Function GenericIdentity(Of T)(ByRef v As T) As T',
+    '  Return v',
+    'End Function',
+    'Public Function UseIt() As Integer',
+    '  Dim m As Msg',
+    '  Dim q = Msg.',
+    '  Return 0',
+    'End Function',
+  }, path)
+
+  index.clear_cache()
+  local uri = vim.uri_from_fname(path)
+  local graph = index.collect_graph(path)
+
+  -- 1. Union indexed with variants + Description doc
+  local un = graph.unions["Msg"]
+  assert(un ~= nil, "Union Msg not indexed")
+  assert(#un.variants == 2, "Expected 2 variants, got " .. #un.variants)
+  assert(un.variants[1].name == "Ping", "First variant should be Ping")
+  assert(un.variants[2].name == "Pong" and un.variants[2].params == "n As Integer",
+    "Pong variant should carry params 'n As Integer', got '" .. tostring(un.variants[2].params) .. "'")
+  assert(un.doc == "A tagged message", "Union doc from Description, got " .. tostring(un.doc))
+
+  -- 2. Union member completion: `Msg.` -> Ping, Pong
+  local items = lsp.compute_completions(uri, 16, #"  Dim q = Msg.")
+  local has_ping, has_pong = false, false
+  for _, it in ipairs(items) do
+    if it.label == "Ping" then has_ping = true end
+    if it.label == "Pong" then has_pong = true end
+  end
+  assert(has_ping and has_pong, "Expected Msg. variants Ping/Pong in completion")
+
+  -- 3. Union go-to-definition from a type reference (`Dim m As Msg`)
+  local def = lsp.compute_definition(uri, 15, #"  Dim m As Msg")
+  assert(def ~= nil and def.uri:find("main.vb", 1, true), "Expected gd to resolve union Msg")
+  assert(def.range.start.line == 1, "Expected gd to land on the Union decl (line 1), got " .. tostring(def.range.start.line))
+
+  -- 4. Union hover shows structure + doc
+  local hov = lsp.compute_hover(uri, 1, #"Public Union Msg")
+  assert(hov ~= nil and hov.contents.value:find("Union Msg", 1, true), "Expected union hover")
+  assert(hov.contents.value:find("A tagged message", 1, true), "Expected Description doc in union hover")
+
+  -- 5. Generic signature: regex would swallow "(Of T"; tree-sitter gives a clean param_list
+  local gf = graph.functions["GenericIdentity"]
+  assert(gf ~= nil, "GenericIdentity not indexed")
+  assert(gf.param_list and #gf.param_list == 1, "Expected 1 clean param, got " .. tostring(gf.param_list and #gf.param_list))
+  assert(gf.param_list[1].name == "v" and gf.param_list[1].type == "T", "Expected param 'v As T'")
+  assert(gf.param_list[1].is_byref == true, "Expected ByRef param")
+  assert(gf.generic_params and gf.generic_params[1] == "T", "Expected generic_params {T}")
+
+  -- 6. Document symbols include the Union and the Operator overload
+  local syms = lsp.compute_document_symbols(uri)
+  local has_union, has_op = false, false
+  for _, s in ipairs(syms) do
+    if s.name == "Msg" and s.kind == 23 then has_union = true end
+    if s.name == "Operator +" then has_op = true end
+  end
+  assert(has_union, "Expected Union 'Msg' in document symbols")
+  assert(has_op, "Expected 'Operator +' in document symbols")
+
+  vim.fn.delete(tmp, "rf")
+end)
+
 print(string.format("\nSummary: %d/%d tests passed, %d failed.", passed, passed + failed, failed))
 if failed > 0 then
   vim.cmd("cquit 1")

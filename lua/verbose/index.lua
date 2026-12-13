@@ -157,6 +157,178 @@ function M.visible_vars_at(scope, lnum)
   return vars
 end
 
+-- ---------------------------------------------------------------------------
+-- tree-sitter-driven symbol augmentation.
+--
+-- The line scanner in parse_lines() handles structs/enums/functions/statics and
+-- lexical scope well. This pass adds what regex cannot see cleanly:
+--   * Union declarations (with their Case variants)
+--   * Operator overloads (for the document-symbol outline)
+--   * Generic `(Of T)` signatures — the regex param split swallows the type-
+--     parameter list, so generic functions get a corrected param_list here.
+--
+-- It is purely additive and degrades to a no-op when the tree-sitter parser is
+-- unavailable, leaving the regex results intact.
+-- ---------------------------------------------------------------------------
+local function ts_augment(entry, lines, filepath)
+  local source = table.concat(lines, "\n")
+  local ok_ts, parser = pcall(vim.treesitter.get_string_parser, source, "verbose")
+  if not ok_ts or not parser then return end
+  local ok_trees, trees = pcall(function() return parser:parse() end)
+  if not ok_trees or not trees or not trees[1] then return end
+  local root = trees[1] and trees[1]:root()
+  if not root then return end
+
+  local function text_of(node)
+    local sr, sc = node:start()
+    local er, ec = node:end_()
+    if sr == er then return lines[sr + 1]:sub(sc + 1, ec) end
+    local parts = { lines[sr + 1]:sub(sc + 1) }
+    for r = sr + 1, er - 1 do parts[#parts + 1] = lines[r + 1] end
+    parts[#parts + 1] = lines[er + 1]:sub(1, ec)
+    return table.concat(parts, "\n")
+  end
+
+  local function child_of_type(node, ttype)
+    for i = 0, node:child_count() - 1 do
+      local c = node:child(i)
+      if c:type() == ttype then return c end
+    end
+    return nil
+  end
+
+  local function children_of_type(node, ttype)
+    local out = {}
+    for i = 0, node:child_count() - 1 do
+      local c = node:child(i)
+      if c:type() == ttype then out[#out + 1] = c end
+    end
+    return out
+  end
+
+  -- Rebuild a parameter_list node into { {name, type, is_byref, is_array}, ... }
+  local function extract_params(plist)
+    local params = {}
+    if not plist then return params end
+    for _, p in ipairs(children_of_type(plist, "parameter")) do
+      local name_node = child_of_type(p, "identifier")
+      if name_node then
+        local type_node = child_of_type(p, "type_spec")
+        params[#params + 1] = {
+          name = text_of(name_node),
+          type = type_node and text_of(type_node) or "Any",
+          is_byref = child_of_type(p, "ByRef") ~= nil,
+          is_array = child_of_type(p, "array_bounds") ~= nil,
+        }
+      end
+    end
+    return params
+  end
+
+  local function params_to_text(params)
+    local parts = {}
+    for _, p in ipairs(params) do
+      parts[#parts + 1] = (p.is_byref and "ByRef " or "") .. p.name
+        .. (p.type and p.type ~= "Any" and (" As " .. p.type) or "")
+    end
+    return table.concat(parts, ", ")
+  end
+
+  local function generic_param_names(node)
+    local gp = child_of_type(node, "generic_params")
+    if not gp then return nil end
+    local names = {}
+    for _, id in ipairs(children_of_type(gp, "identifier")) do
+      names[#names + 1] = text_of(id)
+    end
+    return #names > 0 and names or nil
+  end
+
+  local function node_is_private(node)
+    local vis = child_of_type(node, "visibility")
+    return vis ~= nil and text_of(vis) == "Private"
+  end
+
+  local function line_col(node)
+    local r, c = node:start()
+    return r + 1, c + 1
+  end
+
+  -- Track `Description "..."` doc-comments across top-level siblings.
+  local pending_doc = nil
+
+  for i = 0, root:child_count() - 1 do
+    local c = root:child(i)
+    local t = c:type()
+    if t == "description_statement" then
+      local sl = child_of_type(c, "string_literal")
+      if sl then pending_doc = text_of(sl):gsub('^"', ""):gsub('"$', "") end
+    elseif t == "union_declaration" then
+      local name_node = child_of_type(c, "identifier")
+      if name_node then
+        local name = text_of(name_node)
+        local line, col = line_col(c)
+        local variants = {}
+        for _, v in ipairs(children_of_type(c, "union_variant")) do
+          local vn = child_of_type(v, "identifier")
+          local vparams = params_to_text(extract_params(child_of_type(v, "parameter_list")))
+          local vline, vcol = line_col(v)
+          variants[#variants + 1] = {
+            name = vn and text_of(vn) or "?",
+            params = vparams,
+            union_name = name,
+            line = vline, col = vcol, path = filepath,
+          }
+        end
+        local u = {
+          name = name, kind = "Union", is_private = node_is_private(c),
+          line = line, col = col, path = filepath, doc = pending_doc,
+          generic_params = generic_param_names(c), variants = variants,
+        }
+        entry.unions[name] = u
+        entry.symbols[#entry.symbols + 1] = u
+      end
+      pending_doc = nil
+    elseif t == "operator_declaration" then
+      local op = child_of_type(c, "overloadable_operator")
+      local pl = child_of_type(c, "parameter_list")
+      local ret = child_of_type(c, "type_spec")
+      local op_txt = op and text_of(op) or "?"
+      local line, col = line_col(c)
+      entry.symbols[#entry.symbols + 1] = {
+        name = "Operator " .. op_txt, kind = "Operator",
+        sig = ("Operator %s(%s) As %s"):format(op_txt, pl and text_of(pl) or "", ret and text_of(ret) or "Any"),
+        is_private = node_is_private(c), line = line, col = col, path = filepath, doc = pending_doc,
+      }
+      pending_doc = nil
+    elseif t == "function_declaration" or t == "sub_declaration" then
+      local name_node = child_of_type(c, "identifier")
+      local gpn = generic_param_names(c)
+      if name_node and gpn then
+        local fn = entry.functions[text_of(name_node)]
+        if fn then
+          local params = extract_params(child_of_type(c, "parameter_list"))
+          fn.param_list = params
+          fn.params = params_to_text(params)
+          fn.generic_params = gpn
+        end
+      end
+      pending_doc = nil
+    elseif t == "structure_declaration" or t == "enum_declaration"
+        or t == "declare_statement" or t == "test_block" then
+      local gpn = generic_param_names(c)
+      local name_node = child_of_type(c, "identifier")
+      if gpn and name_node then
+        local nm = text_of(name_node)
+        local bucket = (t == "structure_declaration") and entry.structs
+          or (t == "enum_declaration") and entry.enums or nil
+        if bucket and bucket[nm] then bucket[nm].generic_params = gpn end
+      end
+      pending_doc = nil
+    end
+  end
+end
+
 function M.parse_lines(lines, filepath)
   local entry = {
     path = filepath,
@@ -164,6 +336,7 @@ function M.parse_lines(lines, filepath)
     symbols = {},      -- all top-level symbols
     structs = {},      -- name -> { name, line, col, path, doc, fields = { {name, type, line} } }
     enums = {},        -- name -> { name, line, col, path, doc, members = { {name, value, line} } }
+    unions = {},       -- name -> { name, line, col, path, doc, generic_params, variants = { {name, params, line} } }
     functions = {},    -- name -> { name, kind, params, param_list, ret, sig, line, col, path, doc, is_private, is_async }
     statics = {},      -- name -> { name, type, line, col, path, doc, is_private }
     scopes = {},       -- { { start_line, end_line, vars = { name -> type }, with_stack = { {start_line, end_line, expr} } } }
@@ -583,6 +756,9 @@ function M.parse_lines(lines, filepath)
     table.insert(entry.scopes, cur_scope)
   end
 
+  -- tree-sitter pass: add unions / operators / generic signatures (no-op if parser absent)
+  ts_augment(entry, lines, filepath)
+
   return entry
 end
 
@@ -706,6 +882,7 @@ function M.collect_graph(filepath, override_lines)
     structs = {},     -- visible structs
     enums = {},       -- visible enums
     enum_members = {},-- unqualified member name -> { member, count }
+    unions = {},      -- visible unions (name -> { ..., variants })
     functions = {},   -- visible functions / subs / declares
     statics = {},     -- visible statics
   }
@@ -728,6 +905,11 @@ function M.collect_graph(filepath, override_lines)
             result.enum_members[m.name] = { member = m, count = 1 }
           end
         end
+      end
+    end
+    for k, u in pairs(entry.unions) do
+      if is_root or not u.is_private then
+        result.unions[k] = u
       end
     end
     for k, f in pairs(entry.functions) do

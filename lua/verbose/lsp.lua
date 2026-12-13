@@ -395,6 +395,18 @@ function M.compute_completions(uri, line0, col0)
       end
       return items
     end
+    -- Union.Variant?
+    local un = graph.unions[recv]
+    if un then
+      for _, v in ipairs(un.variants) do
+        table.insert(items, {
+          label = v.name,
+          kind = 20, -- EnumMember (union variant constructor)
+          detail = un.name .. "." .. v.name .. (v.params ~= "" and ("(" .. v.params .. ")") or ""),
+        })
+      end
+      return items
+    end
     -- Struct variable / nested field / (Await t) completion
     local wty = resolve_with_type(scope, lnum, graph, visible_vars)
     local ty = resolve_expr_type(recv, visible_vars, graph, wty)
@@ -469,6 +481,10 @@ function M.compute_completions(uri, line0, col0)
     push({ label = name, kind = 13, detail = "Enum " .. name .. " (" .. #en.members .. " members)" })
   end
 
+  for name, un in pairs(graph.unions) do
+    push({ label = name, kind = 13, detail = "Union " .. name .. " (" .. #un.variants .. " variants)" })
+  end
+
   for mname, slot in pairs(graph.enum_members) do
     if slot.count == 1 then
       local m = slot.member
@@ -521,6 +537,14 @@ local function resolve_cursor_target(lines, lnum, col0, scope, visible_vars, gra
       for _, m in ipairs(graph.enums[recv].members) do
         if m.name == word then
           return { kind = "enum_member", member = m }, word
+        end
+      end
+    end
+
+    if dot_kind == "rooted" and graph.unions[recv] then
+      for _, v in ipairs(graph.unions[recv].variants) do
+        if v.name == word then
+          return { kind = "union_variant", variant = v }, word
         end
       end
     end
@@ -584,6 +608,8 @@ function M.compute_definition(uri, line0, col0)
       target = resolved.field
     elseif resolved.kind == "enum_member" then
       target = resolved.member
+    elseif resolved.kind == "union_variant" then
+      target = resolved.variant
     elseif resolved.kind == "local" then
       target = resolved.var
     end
@@ -593,6 +619,7 @@ function M.compute_definition(uri, line0, col0)
     target = graph.functions[word]
       or graph.structs[word]
       or graph.enums[word]
+      or graph.unions[word]
       or graph.statics[word]
   end
 
@@ -635,6 +662,12 @@ function M.compute_hover(uri, line0, col0)
     if m.path then
       table.insert(md, "_Defined in `" .. vim.fs.basename(m.path) .. ":" .. m.line .. "`_")
     end
+  elseif resolved and resolved.kind == "union_variant" then
+    local v = resolved.variant
+    table.insert(md, "```verbose\n" .. v.union_name .. "." .. v.name .. (v.params ~= "" and ("(" .. v.params .. ")") or "") .. "\n```")
+    if v.path then
+      table.insert(md, "_Defined in `" .. vim.fs.basename(v.path) .. ":" .. v.line .. "`_")
+    end
   elseif resolved and resolved.kind == "local" then
     local v = resolved.var
     table.insert(md, "```verbose\n(" .. (v.kind or "Dim") .. ") " .. v.name .. " As " .. v.type .. "\n```")
@@ -675,6 +708,21 @@ function M.compute_hover(uri, line0, col0)
     end
     table.insert(body, "End Enum")
     table.insert(md, "```verbose\n" .. table.concat(body, "\n") .. "\n```")
+  elseif graph.unions[word] then
+    local un = graph.unions[word]
+    local body = { "Union " .. un.name }
+    for i, v in ipairs(un.variants) do
+      if i <= 12 then
+        table.insert(body, "  Case " .. v.name .. (v.params ~= "" and ("(" .. v.params .. ")") or ""))
+      end
+    end
+    if #un.variants > 12 then
+      table.insert(body, "  ' ... (" .. (#un.variants - 12) .. " more)")
+    end
+    table.insert(body, "End Union")
+    table.insert(md, "```verbose\n" .. table.concat(body, "\n") .. "\n```")
+    if un.doc then table.insert(md, un.doc) end
+    table.insert(md, "_Defined in `" .. vim.fs.basename(un.path) .. ":" .. un.line .. "`_")
   elseif graph.enum_members[word] then
     local m = graph.enum_members[word].member
     table.insert(md, "```verbose\n" .. m.enum_name .. "." .. m.name .. (m.value and (" = " .. m.value) or "") .. "\n```")
@@ -713,9 +761,11 @@ function M.compute_document_symbols(uri)
   local syms = {}
   local kind_map = {
     Structure = 23,
+    Union = 23,
     Enum = 10,
     Function = 12,
     Sub = 12,
+    Operator = 12,
     ["Declare Function"] = 12,
     ["Declare Sub"] = 12,
     Static = 14,
