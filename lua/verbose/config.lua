@@ -3,7 +3,7 @@ local M = {}
 M.defaults = {
   -- Path to `verbose` compiler binary; nil = auto-resolve (managed install -> PATH)
   verbose_bin = nil,
-  -- GitHub release repo & tag ("latest" or e.g. "v0.6.0") for :VerboseInstall
+  -- GitHub release repo & tag ("latest" or e.g. "v0.16.0") for :VerboseInstall
   release_repo = "thetrung/verbose-lang",
   release_tag = "latest",
   -- Automatically download latest `verbose` binary if missing on PATH

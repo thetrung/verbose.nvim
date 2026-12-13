@@ -8,11 +8,11 @@ local installer = require("verbose.installer")
 local M = {}
 
 local KEYWORDS = {
-  "Include", "Public", "Private", "Declare", "Structure", "Enum", "Static", "Volatile",
-  "Function", "Sub", "End", "Dim", "As", "ByRef", "With", "Return", "Test", "Assert",
+  "Include", "Public", "Private", "Declare", "Structure", "Union", "Enum", "Static", "Volatile",
+  "Function", "Sub", "Operator", "End", "Dim", "As", "ByRef", "With", "Return", "Test", "Assert",
   "If", "Then", "Else", "While", "Do", "For", "To", "Match", "Select", "Case", "When",
   "And", "Or", "Xor", "Not", "Mod", "Shl", "Shr", "True", "False", "Nothing",
-  "Label", "GoTo", "Async", "Await", "At",
+  "Label", "GoTo", "Async", "Await", "At", "Break", "Continue", "Defer", "Of",
 }
 
 local TYPES = {
@@ -27,6 +27,8 @@ local TYPES = {
   { name = "String", doc = "Null-terminated UTF-8 string alias for `Pointer`" },
   { name = "Arena", doc = "Deterministic zero-GC bump allocator handle" },
   { name = "Task", doc = "Structured concurrency handle (`Task` or `Task(T)`)" },
+  { name = "FuncPtr", doc = "Function-pointer type: `FuncPtr(params) As Ret` (or `FuncPtr(params)` for subs)" },
+  { name = "SubPtr", doc = "Function-pointer type for subs: `SubPtr(params)`" },
 }
 
 local BUILTINS = {
@@ -50,6 +52,13 @@ local BUILTINS = {
   { name = "PtrAdd", sig = "PtrAdd(addr As Pointer, byteOffset As Integer) As Pointer", doc = "Byte-level pointer offset arithmetic." },
   { name = "VolatileLoad", sig = "VolatileLoad(addr As Pointer, Type) As Type", doc = "LLVM volatile typed load for MMIO registers." },
   { name = "VolatileStore", sig = "VolatileStore(addr As Pointer, Type, val As Type)", doc = "LLVM volatile typed store for MMIO registers." },
+  { name = "AtomicLoad", sig = "AtomicLoad(addr As Pointer, Type) As Type", doc = "Sequentially-consistent atomic load from `addr`." },
+  { name = "AtomicStore", sig = "AtomicStore(addr As Pointer, Type, val As Type)", doc = "Sequentially-consistent atomic store to `addr`." },
+  { name = "AtomicAdd", sig = "AtomicAdd(addr As Pointer, Type, delta As Type) As Type", doc = "Atomic read-modify-write add; returns the previous value." },
+  { name = "AtomicSub", sig = "AtomicSub(addr As Pointer, Type, delta As Type) As Type", doc = "Atomic read-modify-write subtract; returns the previous value." },
+  { name = "AtomicExchange", sig = "AtomicExchange(addr As Pointer, Type, desired As Type) As Type", doc = "Atomic swap; stores `desired` and returns the previous value." },
+  { name = "AtomicCas", sig = "AtomicCas(addr As Pointer, Type, expected As Type, desired As Type) As Boolean", doc = "Atomic compare-and-swap; returns `True` when `*addr = expected` and it is replaced by `desired`." },
+  { name = "AtomicFence", sig = "AtomicFence()", doc = "Sequentially-consistent full memory fence." },
   { name = "Printf", sig = "Printf(fmt As String, ...) As Integer", doc = "C stdio formatted output." },
 }
 

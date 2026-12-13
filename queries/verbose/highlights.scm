@@ -18,11 +18,13 @@
 ; Declarations
 [
   "Structure"
+  "Union"
   "Enum"
   "Dim"
   "As"
   "Declare"
   "Test"
+  "Of"
 ] @keyword
 
 ; Descriptions
@@ -31,6 +33,7 @@
 [
   "Function"
   "Sub"
+  "Operator"
   "End"
 ] @keyword.function
 
@@ -59,6 +62,9 @@
   "Assert"
   "Label"
   "GoTo"
+  "Break"
+  "Continue"
+  "Defer"
 ] @keyword.return
 
 ; Operators
@@ -89,8 +95,13 @@
 ; Types
 (builtin_type) @type.builtin
 (task_type "Task" @type.builtin)
+["FuncPtr" "SubPtr"] @type.builtin
 (structure_declaration name: (identifier) @type.definition)
 (enum_declaration name: (identifier) @type.definition)
+(union_declaration name: (identifier) @type.definition)
+(union_variant name: (identifier) @constant)
+(generic_type name: (identifier) @type)
+(generic_params (identifier) @type)
 (type_spec (identifier) @type)
 (struct_literal type: (identifier) @type)
 

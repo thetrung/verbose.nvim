@@ -1,5 +1,5 @@
 /// <reference types="tree-sitter-cli/dsl" />
-// Tree-sitter grammar for VerBose-Lang v0.6.0+
+// Tree-sitter grammar for VerBose-Lang v0.16.0+
 
 module.exports = grammar({
   name: "verbose",
@@ -7,15 +7,25 @@ module.exports = grammar({
   extras: $ => [
     /[ \t\r]/,
     $.comment,
+    $._line_continuation,
   ],
 
   word: $ => $.identifier,
 
   conflicts: $ => [
     [$.primary_expression, $.struct_literal],
-    [$.type_spec, $.array_type_spec],
     [$.inline_return],
     [$.if_statement],
+    [$.generic_type, $.primary_expression],
+    [$.type_spec, $.generic_type],
+    [$.builtin_type, $.task_type],
+    [$.type_spec, $.generic_type, $.fp_param],
+    [$.type_spec, $.fp_param],
+    [$.funcptr_type],
+    [$.positional_struct_init],
+    [$.argument, $.array_literal],
+    [$.argument, $.parenthesized_expression],
+    [$.member_expression, $.with_member_expression],
   ],
 
   rules: {
@@ -28,18 +38,28 @@ module.exports = grammar({
 
     comment: _ => token(seq("'", /[^\n]*/)),
 
+    // Line continuation: a standalone "_" at end of line joins it with the
+    // next physical line (VerBose lexer behaviour). Consumed as an extra.
+    _line_continuation: _ => /_[ \t\r]*\n/,
+
     _top_level_item: $ => choice(
       $.include_directive,
       $.structure_declaration,
       $.enum_declaration,
+      $.union_declaration,
       $.declare_statement,
       $.function_declaration,
       $.sub_declaration,
+      $.operator_declaration,
       $.test_block,
       $._statement,
     ),
 
     visibility: _ => choice("Public", "Private"),
+
+    // Generic type-parameter list: (Of T, U, ...) — optional after a
+    // declaration name (Structure/Union/Function/Sub/Operator).
+    generic_params: $ => seq("(", "Of", commaSep1($.identifier), ")"),
 
     include_directive: $ => seq(
       "Include",
@@ -52,6 +72,7 @@ module.exports = grammar({
       optional($.visibility),
       "Structure",
       field("name", $.identifier),
+      optional($.generic_params),
       $._newline,
       repeat(choice($.structure_field, $._newline)),
       "End", "Structure",
@@ -67,6 +88,24 @@ module.exports = grammar({
       field("name", $.identifier),
       optional($.array_bounds),
       optional(seq("As", field("type", $.type_spec))),
+    ),
+
+    // --- Unions (tagged variants) ---
+    union_declaration: $ => seq(
+      optional($.visibility),
+      "Union",
+      field("name", $.identifier),
+      optional($.generic_params),
+      $._newline,
+      repeat(choice($.union_variant, $._newline)),
+      "End", "Union",
+    ),
+
+    union_variant: $ => seq(
+      "Case",
+      field("name", $.identifier),
+      optional(seq("(", optional($.parameter_list), ")")),
+      $._newline,
     ),
 
     // --- Enums ---
@@ -104,6 +143,7 @@ module.exports = grammar({
       optional("Async"),
       "Function",
       field("name", $.identifier),
+      optional($.generic_params),
       "(",
       optional($.parameter_list),
       ")",
@@ -118,12 +158,35 @@ module.exports = grammar({
       optional("Async"),
       "Sub",
       field("name", $.identifier),
+      optional($.generic_params),
       "(",
       optional($.parameter_list),
       ")",
       $._newline,
       repeat(choice($._statement, $._newline)),
       "End", "Sub",
+    ),
+
+    // --- Operator overloading ---
+    operator_declaration: $ => seq(
+      optional($.visibility),
+      "Operator",
+      field("op", $.overloadable_operator),
+      optional($.generic_params),
+      "(",
+      optional($.parameter_list),
+      ")",
+      "As",
+      field("return_type", $.type_spec),
+      $._newline,
+      repeat(choice($._statement, $._newline)),
+      "End", "Operator",
+    ),
+
+    overloadable_operator: _ => choice(
+      "+", "-", "*", "/", "Mod", "&",
+      "=", "<>", "<", ">", "<=", ">=",
+      "And", "Or", "Xor", "Shl", "Shr", "Not",
     ),
 
     test_block: $ => seq(
@@ -141,7 +204,7 @@ module.exports = grammar({
     parameter: $ => seq(
       optional("ByRef"),
       field("name", $.identifier),
-      optional(seq("(", ")")),
+      optional($.array_bounds),
       optional(seq("As", field("type", $.type_spec))),
     ),
 
@@ -150,7 +213,7 @@ module.exports = grammar({
       optional($.visibility),
       optional("Volatile"),
       "Static",
-      commaSep1($.var_declarator),
+      $.var_decl_list,
       optional(seq("At", field("address", $.expression))),
       $._newline,
     ),
@@ -158,21 +221,42 @@ module.exports = grammar({
     dim_statement: $ => seq(
       optional("Volatile"),
       "Dim",
-      commaSep1($.var_declarator),
+      $.var_decl_list,
       $._newline,
+    ),
+
+    // Grouped declarator list: a newline may follow each comma (VerBose skips
+    // newlines between declarators of a Dim/Static group).
+    var_decl_list: $ => seq(
+      $.var_declarator,
+      repeat(seq(",", repeat($._newline), $.var_declarator)),
     ),
 
     var_declarator: $ => seq(
       field("name", $.identifier),
       optional($.array_bounds),
       optional(choice(
-        seq("As", field("type", $.type_spec), optional(choice(seq("=", field("value", $.expression)), $.with_initializer))),
+        seq("As", field("type", $.type_spec), optional(choice(seq("=", field("value", $.expression)), $.with_initializer, $.positional_struct_init))),
         seq("=", field("value", $.expression), optional(seq("As", field("type", $.type_spec)))),
         $.with_initializer,
       )),
     ),
 
     array_bounds: $ => seq("(", optional($.expression), ")"),
+
+    // Positional struct initializer in a Dim/Static: `Dim x As T(a, b, ...)`.
+    // VerBose desugars this to `Dim x As T = T(a, b, ...)`. Newlines are
+    // allowed between arguments, as in call argument lists.
+    positional_struct_init: $ => seq(
+      "(",
+      repeat($._newline),
+      optional(seq(
+        $.expression,
+        repeat(seq(optional($._newline), ",", repeat($._newline), $.expression)),
+      )),
+      repeat($._newline),
+      ")",
+    ),
 
     // --- Statements ---
     description_statement: $ => seq(
@@ -195,9 +279,27 @@ module.exports = grammar({
       $.assert_statement,
       $.label_statement,
       $.goto_statement,
+      $.break_statement,
+      $.continue_statement,
+      $.defer_statement,
       $.assignment_statement,
       $.expression_statement,
     ),
+
+    // --- Loop control ---
+    break_statement: $ => seq("Break", $._newline),
+
+    continue_statement: $ => seq("Continue", $._newline),
+
+    // --- Deferred cleanup ---
+    // Inline form:  Defer <statement>
+    // Block form:   Defer <newline> ... End Defer
+    defer_statement: $ => choice(
+      seq("Defer", $._newline, repeat(choice($._statement, $._newline)), "End", "Defer"),
+      seq("Defer", $.defer_inline_body, $._newline),
+    ),
+
+    defer_inline_body: $ => $.inline_statement,
 
     if_statement: $ => choice(
       // Block form: If cond Then <newline> ... [Else ...] End If
@@ -318,14 +420,13 @@ module.exports = grammar({
     match_arm: $ => prec.right(seq(
       "Case",
       choice(
-        "_",
-        "Else",
-        commaSep1($.expression),
+        // Wildcard arm: Case _ / Case Else — Then is optional.
+        seq(choice("_", "Else"), optional(seq("When", field("guard", $.expression))), optional("Then")),
+        // Value arm: Case e1 [, e2 ...] — Then is required.
+        seq(commaSep1($.expression), optional(seq("When", field("guard", $.expression))), "Then"),
       ),
-      optional(seq("When", field("guard", $.expression))),
-      "Then",
       choice(
-        seq($._statement),
+        $._statement,
         seq($._newline, repeat(choice($._statement, $._newline))),
       ),
     )),
@@ -395,10 +496,10 @@ module.exports = grammar({
     type_spec: $ => choice(
       $.builtin_type,
       $.task_type,
+      $.generic_type,
+      $.funcptr_type,
       $.identifier,
     ),
-
-    array_type_spec: $ => seq($.type_spec, "(", ")"),
 
     builtin_type: _ => choice(
       "Integer", "Byte", "Short", "Long",
@@ -407,6 +508,43 @@ module.exports = grammar({
     ),
 
     task_type: $ => seq("Task", "(", $.type_spec, ")"),
+
+    // Generic type instantiation: Name(Of Arg1, Arg2, ...)
+    generic_type: $ => seq(
+      field("name", $.identifier),
+      "(",
+      "Of",
+      commaSep1($.type_spec),
+      ")",
+    ),
+
+    // Function-pointer type: FuncPtr(params) As Ret  /  SubPtr(params)
+    funcptr_type: $ => seq(
+      field("kind", choice("FuncPtr", "SubPtr")),
+      "(",
+      optional($.fp_param_list),
+      ")",
+      optional(seq("As", field("return_type", $.type_spec))),
+    ),
+
+    fp_param_list: $ => commaSep1($.fp_param),
+
+    fp_param: $ => seq(
+      optional("ByRef"),
+      choice(
+        // Named: name[(bounds)] [As Type]
+        seq(
+          field("name", $.identifier),
+          optional($.array_bounds),
+          optional(seq("As", field("type", $.type_spec))),
+        ),
+        // Anonymous: Type[(bounds)]
+        seq(
+          field("type", $.type_spec),
+          optional($.array_bounds),
+        ),
+      ),
+    ),
 
     // --- Expressions ---
     expression: $ => choice(
@@ -446,7 +584,12 @@ module.exports = grammar({
     call_expression: $ => prec.left(10, seq(
       field("function", $.expression),
       "(",
-      optional(commaSep1($.argument)),
+      repeat($._newline),
+      optional(seq(
+        $.argument,
+        repeat(seq(optional($._newline), ",", repeat($._newline), $.argument)),
+      )),
+      repeat($._newline),
       ")",
     )),
 
@@ -469,6 +612,8 @@ module.exports = grammar({
     primary_expression: $ => choice(
       $.builtin_call,
       $.struct_literal,
+      $.generic_type,
+      $.funcptr_type,
       $.with_member_expression,
       $.identifier,
       $.integer_literal,
@@ -486,6 +631,8 @@ module.exports = grammar({
         "SizeOf", "ArenaAlloc", "HeapAlloc", "HeapRealloc",
         "VolatileLoad", "VolatileStore", "AddressOf",
         "PtrRead", "PtrWrite", "PtrAdd",
+        "AtomicLoad", "AtomicStore", "AtomicAdd", "AtomicSub",
+        "AtomicExchange", "AtomicCas", "AtomicFence",
       )),
       "(",
       optional(commaSep1($.argument)),
@@ -493,7 +640,7 @@ module.exports = grammar({
     ),
 
     struct_literal: $ => seq(
-      field("type", $.identifier),
+      field("type", choice($.identifier, $.generic_type)),
       $.with_initializer,
     ),
 
@@ -524,18 +671,25 @@ module.exports = grammar({
     // --- Literals ---
     identifier: _ => /[A-Za-z_][A-Za-z0-9_]*/,
     integer_literal: _ => token(choice(/0[xX][0-9a-fA-F]+/, /[0-9]+/)),
-    float_literal: _ => token(/[0-9]+\.[0-9]+([eE][+-]?[0-9]+)?/),
+    float_literal: _ => token(choice(
+      /[0-9]+\.[0-9]+([eE][+-]?[0-9]+)?/,
+      /[0-9]+[eE][+-]?[0-9]+/,
+    )),
     boolean_literal: _ => choice("True", "False"),
     nothing_literal: _ => "Nothing",
 
-    string_literal: $ => seq(
+    // A single atomic token: the lexer commits to the whole string at the
+    // opening quote. As a multi-token rule, content opening with `'` would be
+    // out-matched by the line-comment extra (longest-match wins), turning the
+    // rest of the line into a comment and breaking the parse.
+    string_literal: _ => token(seq(
       '"',
       repeat(choice(
-        $.escape_sequence,
+        /\\[nrt0"\\]/,
         /[^"\\\n]+/,
       )),
       '"',
-    ),
+    )),
 
     interpolated_string: $ => seq(
       '$"',

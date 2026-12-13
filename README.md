@@ -1,6 +1,6 @@
 # verbose.nvim
 
-Full-featured **Neovim** plugin for **[VerBose-Lang](https://github.com/thetrung/verbose-lang)** (`v0.6.0+`):
+Full-featured **Neovim** plugin for **[VerBose-Lang](https://github.com/thetrung/verbose-lang)** (`v0.16.0+`):
 
 - **Tree-sitter Grammar & Queries** (`tree-sitter-verbose/` + `queries/verbose/{highlights,locals,folds,indents}.scm`) with pre-generated `parser.c` (compiles in <1s with `clang`/`cc` — no Node or `tree-sitter-cli` required) plus a Vim regex syntax fallback (`syntax/verbose.vim`).
 - **Zero-Dependency In-Process LSP (`verbose_ls`)** with **recursive `Include`-graph caching** (mtime-invalidated across local files, `src/`, `std/`, `.vpkg/include/`, and `verbose.toml`):
@@ -40,7 +40,7 @@ Then inside Neovim, run `:VerboseInstall` at any time to fetch/upgrade the lates
 
 | Command | Description |
 | :--- | :--- |
-| `:VerboseInstall [tag]` | Download latest (or specified tag, e.g. `v0.6.0`) `verbose` binary & build Tree-sitter parser |
+| `:VerboseInstall [tag]` | Download latest (or specified tag, e.g. `v0.16.0`) `verbose` binary & build Tree-sitter parser |
 | `:VerboseBuildParser` | Compile bundled `tree-sitter-verbose/src/parser.c` into `parser/verbose.so` |
 | `:VerboseRun [args...]` | Compile and run the current `.vb` file in a split terminal |
 | `:VerboseTest [path]` | Run `verbose test` on the current file or specified directory |

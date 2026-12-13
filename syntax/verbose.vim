@@ -1,4 +1,4 @@
-" Vim syntax fallback for VerBose-Lang v0.6.0+
+" Vim syntax fallback for VerBose-Lang v0.16.0+
 " Used automatically when Tree-sitter parser is not yet compiled.
 if exists("b:current_syntax")
   finish
@@ -6,20 +6,21 @@ endif
 
 syn keyword verboseInclude    Include
 syn keyword verboseModifier   Public Private Static Volatile ByRef Async At
-syn keyword verboseKeyword    Structure Enum Dim As Declare Test End
-syn keyword verboseFunction   Function Sub
+syn keyword verboseKeyword    Structure Union Enum Dim As Declare Test End Of
+syn keyword verboseFunction   Function Sub Operator
 syn keyword verboseControl    If Then Else Match Select Case When With
 syn keyword verboseRepeat     While For To Do
-syn keyword verboseStatement  Return Await Assert Label GoTo
+syn keyword verboseStatement  Return Await Assert Label GoTo Break Continue Defer
 syn keyword verboseOperator   And Or Xor Not Mod Shl Shr
-syn keyword verboseType       Integer Byte Short Long Single Double Boolean Pointer String Arena Task
+syn keyword verboseType       Integer Byte Short Long Single Double Boolean Pointer String Arena Task FuncPtr SubPtr
 syn keyword verboseBoolean    True False
 syn keyword verboseConstant   Nothing
-syn keyword verboseBuiltin    SizeOf ArenaCreate ArenaFromBuffer ArenaAlloc ArenaAllocBytes ArenaReset ArenaMark ArenaRewind ArenaUsed ArenaRemaining ArenaCapacity ArenaDestroy IsNull HeapAlloc HeapRealloc HeapAllocBytes HeapFree VolatileLoad VolatileStore AddressOf PtrRead PtrWrite PtrAdd Len Printf PrintLn
+syn keyword verboseBuiltin    SizeOf ArenaCreate ArenaFromBuffer ArenaAlloc ArenaAllocBytes ArenaReset ArenaMark ArenaRewind ArenaUsed ArenaRemaining ArenaCapacity ArenaDestroy IsNull HeapAlloc HeapRealloc HeapAllocBytes HeapFree VolatileLoad VolatileStore AddressOf PtrRead PtrWrite PtrAdd AtomicLoad AtomicStore AtomicAdd AtomicSub AtomicExchange AtomicCas AtomicFence Len Printf PrintLn
 
 syn match   verboseNumber     "\<\d\+\>"
 syn match   verboseNumber     "\<0[xX][0-9a-fA-F]\+\>"
 syn match   verboseFloat      "\<\d\+\.\d\+\([eE][+-]\?\d\+\)\?\>"
+syn match   verboseFloat      "\<\d\+[eE][+-]\?\d\+\>"
 syn match   verboseFuncCall   "\<[A-Za-z_][A-Za-z0-9_]*\ze\s*("
 syn match   verboseMember     "\.\zs[A-Za-z_][A-Za-z0-9_]*\>"
 

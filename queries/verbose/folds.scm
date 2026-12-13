@@ -1,8 +1,11 @@
 [
   (structure_declaration)
   (enum_declaration)
+  (union_declaration)
   (function_declaration)
   (sub_declaration)
+  (operator_declaration)
+  (defer_statement)
   (test_block)
   (if_statement)
   (while_statement)
