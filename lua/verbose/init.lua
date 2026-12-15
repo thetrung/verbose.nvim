@@ -2,6 +2,7 @@ local config = require("verbose.config")
 local commands = require("verbose.commands")
 local installer = require("verbose.installer")
 local lsp = require("verbose.lsp")
+local autoend = require("verbose.autoend")
 
 local M = {
   _is_setup = false,
@@ -49,6 +50,7 @@ end
 function M.on_attach(bufnr)
   ensure_treesitter(bufnr)
   lsp.attach(bufnr)
+  autoend.attach(bufnr)
 
   if config.options.diagnostics.enabled then
     if config.options.diagnostics.on_open then

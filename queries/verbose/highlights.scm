@@ -23,6 +23,8 @@
   "Dim"
   "As"
   "Declare"
+  "Extern"
+  "Alias"
   "Test"
   "Of"
 ] @keyword
@@ -109,6 +111,9 @@
 (function_declaration name: (identifier) @function)
 (sub_declaration name: (identifier) @function)
 (declare_statement name: (identifier) @function)
+(declare_statement alias: (string_literal) @string.special)
+(extern_prototype name: (identifier) @function)
+(extern_prototype alias: (string_literal) @string.special)
 (builtin_call name: _ @function.builtin)
 (call_expression function: (expression (primary_expression (identifier) @function.call)))
 

@@ -1,4 +1,4 @@
-" Vim syntax fallback for VerBose-Lang v0.16.0+
+" Vim syntax fallback for VerBose-Lang v0.18.x
 " Used automatically when Tree-sitter parser is not yet compiled.
 if exists("b:current_syntax")
   finish
@@ -6,16 +6,16 @@ endif
 
 syn keyword verboseInclude    Include
 syn keyword verboseModifier   Public Private Static Volatile ByRef Async At
-syn keyword verboseKeyword    Structure Union Enum Dim As Declare Test End Of
+syn keyword verboseKeyword    Structure Union Enum Dim As Declare Extern Alias Test End Of
 syn keyword verboseFunction   Function Sub Operator
 syn keyword verboseControl    If Then Else Match Select Case When With
 syn keyword verboseRepeat     While For To Do
 syn keyword verboseStatement  Return Await Assert Label GoTo Break Continue Defer
 syn keyword verboseOperator   And Or Xor Not Mod Shl Shr
-syn keyword verboseType       Integer Byte Short Long Single Double Boolean Pointer String Arena Task FuncPtr SubPtr
+syn keyword verboseType       Integer Byte Short Long UByte UShort UInt ULong Single Double Boolean Pointer String Arena Task FuncPtr SubPtr c_int c_uint c_char c_long c_size_t c_ssize_t c_void_ptr
 syn keyword verboseBoolean    True False
 syn keyword verboseConstant   Nothing
-syn keyword verboseBuiltin    SizeOf ArenaCreate ArenaFromBuffer ArenaAlloc ArenaAllocBytes ArenaReset ArenaMark ArenaRewind ArenaUsed ArenaRemaining ArenaCapacity ArenaDestroy IsNull HeapAlloc HeapRealloc HeapAllocBytes HeapFree VolatileLoad VolatileStore AddressOf PtrRead PtrWrite PtrAdd AtomicLoad AtomicStore AtomicAdd AtomicSub AtomicExchange AtomicCas AtomicFence Len Printf PrintLn
+syn keyword verboseBuiltin    SizeOf ArenaCreate ArenaFromBuffer ArenaAlloc ArenaAllocBytes ArenaReset ArenaMark ArenaRewind ArenaUsed ArenaRemaining ArenaCapacity ArenaDestroy IsNull HeapAlloc HeapRealloc HeapAllocBytes HeapFree VolatileLoad VolatileStore AddressOf PtrRead PtrWrite PtrAdd AtomicLoad AtomicStore AtomicAdd AtomicSub AtomicExchange AtomicCas AtomicFence Len Printf
 
 syn match   verboseNumber     "\<\d\+\>"
 syn match   verboseNumber     "\<0[xX][0-9a-fA-F]\+\>"

@@ -1,8 +1,9 @@
 # verbose.nvim
 
-Full-featured **Neovim** plugin for **[VerBose-Lang](https://github.com/thetrung/verbose-lang)** (`v0.16.0+`):
+Full-featured **Neovim** plugin for **[VerBose-Lang](https://github.com/thetrung/verbose-lang)** (`v0.18.0+`):
 
-- **Tree-sitter Grammar & Queries** (`tree-sitter-verbose/` + `queries/verbose/{highlights,locals,folds,indents}.scm`) with pre-generated `parser.c` (compiles in <1s with `clang`/`cc` — no Node or `tree-sitter-cli` required) plus a Vim regex syntax fallback (`syntax/verbose.vim`).
+- **Tree-sitter Grammar & Queries** (`tree-sitter-verbose/` + `queries/verbose/{highlights,locals,folds,indents}.scm`) with pre-generated `parser.c` (compiles in <1s with `clang`/`cc` — no Node or `tree-sitter-cli` required) plus a Vim regex syntax fallback (`syntax/verbose.vim`). Full v0.18 coverage: `Declare Extern ... End Declare` blocks, `Alias "c_sym"` bindings, `c_*` C type aliases, unsigned types (`UByte`/`UShort`/`UInt`/`ULong`), optional trailing `Do` on `While`/`For`, `\uXXXX` string escapes, and `At <addr>` in declarators.
+- **Auto-End block closers (`auto_end`)**: press Enter on a block-opening line (`If`/`While`/`For`/`Function`/`Sub`/`Structure`/`Union`/`Enum`/`Match`/`Select`/`With`/`Defer`/`Test`/`Operator`/`Declare Extern`) and the new line is indented one indent unit with the matching `End <Kind>` pre-inserted (cursor stays at end of line so you keep typing the body; single-line forms like `If x Then y` are left alone). Disable with `auto_end = { enabled = false }`.
 - **Zero-Dependency In-Process LSP (`verbose_ls`)** with **recursive `Include`-graph caching** (mtime-invalidated across local files, `src/`, `std/`, `.vpkg/include/`, and `verbose.toml`):
   - Context-aware **auto-completion** (works with `blink.cmp`, `nvim-cmp`, LazyVim, and built-in `omnifunc`):
     - Nested struct `.field` chains (`ship.tf.pos.`, `particles(i).`, `(Await job).tf.pos.`)
@@ -30,6 +31,8 @@ Full-featured **Neovim** plugin for **[VerBose-Lang](https://github.com/thetrung
     auto_install_compiler = true,
     -- Extra Include search roots (relative to project root or absolute):
     include_paths = { ".", "src", "std", ".vpkg/include" },
+    -- Auto-insert `End <Kind>` closers after Enter on block openers:
+    auto_end = { enabled = true },
   },
 }
 ```

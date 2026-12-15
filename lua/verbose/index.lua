@@ -349,6 +349,7 @@ function M.parse_lines(lines, filepath)
   local cur_scope = nil
   local block_stack = {}
   local open_withs = {}
+  local open_externs = {}  -- { start_line } of the open Declare Extern block (nesting-safe)
 
   local function flush_struct_dim()
     if not cur_struct or not struct_dim_buf then return end
@@ -622,10 +623,55 @@ function M.parse_lines(lines, filepath)
             table.insert(entry.symbols, cur_enum)
             pending_doc = {}
 
-          -- Declare Function / Sub
+          -- Declare Extern block (v0.18.0): grouped C FFI prototypes. The
+          -- open/close lines are handled here; prototypes are indexed like
+          -- standalone Declares (see the in-extern branch below).
+          elseif code:match("^Declare%s+Extern%s*$") then
+            table.insert(open_externs, lnum)
+            pending_doc = {}
+          elseif code:match("^End%s+Declare%s*$") then
+            table.remove(open_externs)
+            pending_doc = {}
+
+          -- Prototype inside an open Declare Extern block: Function/Sub
+          -- [Alias "c"](...) [As T]. Must precede the generic Function/Sub
+          -- branch so prototypes are not indexed as plain functions.
+          elseif #open_externs > 0 then
+            local palias = code:match("Alias%s+\"([^\"]*)\"")
+            local bare = code:gsub("%sAlias%s+\"[^\"]*\"", "")
+            local pkind, pname, pparams, pret = bare:match("^(Function)%s+([A-Za-z_][A-Za-z0-9_]*)%s*%((.*)%)%s*As%s+([A-Za-z_][A-Za-z0-9_%(%)]*)")
+            if not pname then
+              pkind, pname, pparams = bare:match("^(Sub)%s+([A-Za-z_][A-Za-z0-9_]*)%s*%((.*)%)")
+            end
+            if not pname then
+              pkind, pname, pparams = bare:match("^(Function)%s+([A-Za-z_][A-Za-z0-9_]*)%s*%((.*)%)")
+            end
+            if pname then
+              local fn = {
+                name = pname,
+                kind = "Declare " .. pkind,
+                params = pparams or "",
+                param_list = parse_grouped_decls(pparams or ""),
+                ret = pret or (pkind == "Sub" and "Void" or "Any"),
+                alias = palias,
+                sig = code,
+                is_private = false,
+                line = lnum,
+                col = (raw_line:find(pname, 1, true) or 1),
+                path = filepath,
+                doc = doc,
+              }
+              entry.functions[pname] = fn
+              table.insert(entry.symbols, fn)
+            end
+            pending_doc = {}
+
+          -- Declare Function / Sub (single-line, optional Alias)
           elseif code:match("^Public%s+Declare%s+") or code:match("^Private%s+Declare%s+") or code:match("^Declare%s+") then
             local dvis = code:match("^(Private)%s+")
+            local dalias = code:match("Alias%s+\"([^\"]*)\"")
             local rest = code:gsub("^Public%s+", ""):gsub("^Private%s+", ""):gsub("^Declare%s+", "")
+            rest = rest:gsub("%sAlias%s+\"[^\"]*\"", "")
             local dkind, dname, dparams, dret = rest:match("^(Function)%s+([A-Za-z_][A-Za-z0-9_]*)%s*%((.*)%)%s*As%s+([A-Za-z_][A-Za-z0-9_%(%)]*)")
             if not dname then
               dkind, dname, dparams = rest:match("^(Sub)%s+([A-Za-z_][A-Za-z0-9_]*)%s*%((.*)%)")
@@ -640,6 +686,7 @@ function M.parse_lines(lines, filepath)
                 params = dparams or "",
                 param_list = parse_grouped_decls(dparams or ""),
                 ret = dret or (dkind == "Sub" and "Void" or "Any"),
+                alias = dalias,
                 sig = code,
                 is_private = (dvis == "Private"),
                 line = lnum,

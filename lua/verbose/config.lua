@@ -25,6 +25,12 @@ M.defaults = {
     enabled = true,
     auto_build = true,
   },
+  -- After Enter on a block-opening line (If/While/For/Function/Sub/Structure/
+  -- Union/Enum/Match/Select/With/Defer/Test/Operator/Declare Extern), indent
+  -- the new line and insert the matching `End <Kind>` closer
+  auto_end = {
+    enabled = true,
+  },
 }
 
 M.options = vim.deepcopy(M.defaults)

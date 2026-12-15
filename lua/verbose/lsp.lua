@@ -8,7 +8,7 @@ local installer = require("verbose.installer")
 local M = {}
 
 local KEYWORDS = {
-  "Include", "Public", "Private", "Declare", "Structure", "Union", "Enum", "Static", "Volatile",
+  "Include", "Public", "Private", "Declare", "Extern", "Alias", "Structure", "Union", "Enum", "Static", "Volatile",
   "Function", "Sub", "Operator", "End", "Dim", "As", "ByRef", "With", "Return", "Test", "Assert",
   "If", "Then", "Else", "While", "Do", "For", "To", "Match", "Select", "Case", "When",
   "And", "Or", "Xor", "Not", "Mod", "Shl", "Shr", "True", "False", "Nothing",
@@ -20,6 +20,10 @@ local TYPES = {
   { name = "Byte", doc = "8-bit unsigned integer (`i8`)" },
   { name = "Short", doc = "16-bit signed integer (`i16`)" },
   { name = "Long", doc = "64-bit signed integer (`i64`)" },
+  { name = "UByte", doc = "8-bit unsigned integer (`u8`)" },
+  { name = "UShort", doc = "16-bit unsigned integer (`u16`)" },
+  { name = "UInt", doc = "32-bit unsigned integer (`u32`)" },
+  { name = "ULong", doc = "64-bit unsigned integer (`u64`)" },
   { name = "Single", doc = "32-bit IEEE 754 float (`float`)" },
   { name = "Double", doc = "64-bit IEEE 754 float (`double`)" },
   { name = "Boolean", doc = "Boolean (`i1`)" },
@@ -29,6 +33,13 @@ local TYPES = {
   { name = "Task", doc = "Structured concurrency handle (`Task` or `Task(T)`)" },
   { name = "FuncPtr", doc = "Function-pointer type: `FuncPtr(params) As Ret` (or `FuncPtr(params)` for subs)" },
   { name = "SubPtr", doc = "Function-pointer type for subs: `SubPtr(params)`" },
+  { name = "c_int", doc = "C interop type: `int` (ABI-compatible with C)" },
+  { name = "c_uint", doc = "C interop type: `unsigned int`" },
+  { name = "c_char", doc = "C interop type: `char`" },
+  { name = "c_long", doc = "C interop type: `long`" },
+  { name = "c_size_t", doc = "C interop type: `size_t`" },
+  { name = "c_ssize_t", doc = "C interop type: `ssize_t`" },
+  { name = "c_void_ptr", doc = "C interop type: `void*`" },
 }
 
 local BUILTINS = {

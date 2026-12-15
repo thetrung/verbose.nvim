@@ -14,6 +14,7 @@
   (with_statement)
   (defer_statement)
   (with_initializer)
+  (extern_block)
 ] @indent.begin
 
 [

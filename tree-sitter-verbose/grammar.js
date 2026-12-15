@@ -1,5 +1,5 @@
 /// <reference types="tree-sitter-cli/dsl" />
-// Tree-sitter grammar for VerBose-Lang v0.16.0+
+// Tree-sitter grammar for VerBose-Lang v0.18.x
 
 module.exports = grammar({
   name: "verbose",
@@ -48,6 +48,7 @@ module.exports = grammar({
       $.enum_declaration,
       $.union_declaration,
       $.declare_statement,
+      $.extern_block,
       $.function_declaration,
       $.sub_declaration,
       $.operator_declaration,
@@ -130,6 +131,27 @@ module.exports = grammar({
       "Declare",
       choice("Function", "Sub"),
       field("name", $.identifier),
+      optional(seq("Alias", field("alias", $.string_literal))),
+      "(",
+      optional($.parameter_list),
+      ")",
+      optional(seq("As", field("return_type", $.type_spec))),
+      $._newline,
+    ),
+
+    // Grouped FFI block (v0.18.0): Declare Extern ... End Declare with up to
+    // 256 mixed Function/Sub prototypes, aliased or plain.
+    extern_block: $ => seq(
+      "Declare",
+      "Extern",
+      repeat(choice($.extern_prototype, $._newline)),
+      "End", "Declare",
+    ),
+
+    extern_prototype: $ => seq(
+      choice("Function", "Sub"),
+      field("name", $.identifier),
+      optional(seq("Alias", field("alias", $.string_literal))),
       "(",
       optional($.parameter_list),
       ")",
@@ -214,7 +236,6 @@ module.exports = grammar({
       optional("Volatile"),
       "Static",
       $.var_decl_list,
-      optional(seq("At", field("address", $.expression))),
       $._newline,
     ),
 
@@ -232,12 +253,24 @@ module.exports = grammar({
       repeat(seq(",", repeat($._newline), $.var_declarator)),
     ),
 
+    // Per-declarator `At addr` (MMIO) may precede the initializer: the
+    // language form is `name [(N)] [As T] [At addr] [= init | With (...)]`.
+    // The address is a primary_expression (literal/identifier/parenthesized/
+    // member) — not a full expression — so `At 0x1000 = 0` does not swallow
+    // the `=` as a comparison operator.
     var_declarator: $ => seq(
       field("name", $.identifier),
       optional($.array_bounds),
       optional(choice(
-        seq("As", field("type", $.type_spec), optional(choice(seq("=", field("value", $.expression)), $.with_initializer, $.positional_struct_init))),
-        seq("=", field("value", $.expression), optional(seq("As", field("type", $.type_spec)))),
+        seq(
+          "As", field("type", $.type_spec),
+          optional(seq("At", field("address", $.primary_expression))),
+          optional(choice(seq("=", field("value", $.expression)), $.with_initializer, $.positional_struct_init)),
+        ),
+        seq(
+          "=", field("value", $.expression),
+          optional(seq("As", field("type", $.type_spec), optional(seq("At", field("address", $.primary_expression))))),
+        ),
         $.with_initializer,
       )),
     ),
@@ -388,7 +421,7 @@ module.exports = grammar({
     while_statement: $ => seq(
       "While",
       field("condition", $.expression),
-      "Do",
+      optional("Do"),
       $._newline,
       repeat(choice($._statement, $._newline)),
       "End", "While",
@@ -401,7 +434,7 @@ module.exports = grammar({
       field("start", $.expression),
       "To",
       field("end", $.expression),
-      "Do",
+      optional("Do"),
       $._newline,
       repeat(choice($._statement, $._newline)),
       "End", "For",
@@ -503,8 +536,11 @@ module.exports = grammar({
 
     builtin_type: _ => choice(
       "Integer", "Byte", "Short", "Long",
+      "UByte", "UShort", "UInt", "ULong",
       "Single", "Double", "Boolean",
       "Pointer", "String", "Arena", "Task",
+      "c_int", "c_uint", "c_char", "c_long",
+      "c_size_t", "c_ssize_t", "c_void_ptr",
     ),
 
     task_type: $ => seq("Task", "(", $.type_spec, ")"),
@@ -682,9 +718,11 @@ module.exports = grammar({
     // opening quote. As a multi-token rule, content opening with `'` would be
     // out-matched by the line-comment extra (longest-match wins), turning the
     // rest of the line into a comment and breaking the parse.
+    // \uXXXX BMP escapes are part of the string vocabulary (v0.18.0).
     string_literal: _ => token(seq(
       '"',
       repeat(choice(
+        /\\u[0-9a-fA-F]{4}/,
         /\\[nrt0"\\]/,
         /[^"\\\n]+/,
       )),
@@ -710,7 +748,10 @@ module.exports = grammar({
       "}",
     ),
 
-    escape_sequence: _ => token.immediate(/\\[nrt0"\\]/),
+    escape_sequence: _ => token.immediate(choice(
+      /\\u[0-9a-fA-F]{4}/,
+      /\\[nrt0"\\]/,
+    )),
   },
 });
 

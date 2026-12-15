@@ -639,6 +639,159 @@ check("tree-sitter augmentation indexes unions, operators, and generic signature
   vim.fn.delete(tmp, "rf")
 end)
 
+check("v0.18 grammar: Extern blocks, Alias, optional Do, unsigned/c_* types, escapes, declarator At", function()
+  local parser_path = vim.fs.joinpath(vim.fn.getcwd(), "parser", "verbose.so")
+  vim.treesitter.language.add("verbose", { path = parser_path })
+  local parser = vim.treesitter.get_string_parser([[
+Declare Extern
+  Function vb_add Alias "vb_add_c"(a As c_int, b As c_int) As c_int
+  Sub vb_touch Alias "vb_touch_c"()
+End Declare
+
+Declare Function plain Alias "plain_c"() As c_int
+
+Public Static mmio As Integer At 0x4000 = 0
+
+Public Function main() As Integer
+  Dim s As String = "hi\u0041"
+  Dim u As UByte = 5
+  Dim ul As ULong = 9
+  While u < 10
+    u = u + 1
+  End While
+  For i = 0 To 7
+    u = u + i
+  End For
+  Return 0
+End Function
+]], "verbose")
+  local root = parser:parse()[1]:root()
+  assert(not root:has_error(), "v0.18 sample reported syntax errors: " .. root:sexpr())
+  local sexpr = root:sexpr()
+  for _, needle in ipairs({ "extern_block", "extern_prototype", "alias" }) do
+    assert(sexpr:find(needle, 1, true), "Expected '" .. needle .. "' node in parse tree")
+  end
+end)
+
+check("index.lua indexes Declare Extern prototypes and aliased declares", function()
+  local entry = index.parse_lines({
+    "Declare Extern",
+    "  Function vb_add Alias \"vb_add_c\"(a As c_int, b As c_int) As c_int",
+    "  Sub vb_touch Alias \"vb_touch_c\"()",
+    "End Declare",
+    "",
+    "Declare Function plain Alias \"plain_c\"() As c_int",
+  }, "/tmp/vb_extern_test.vb")
+  local add = entry.functions["vb_add"]
+  assert(add ~= nil, "vb_add prototype not indexed")
+  assert(add.kind == "Declare Function", "expected 'Declare Function', got " .. tostring(add.kind))
+  assert(add.alias == "vb_add_c", "expected alias vb_add_c, got " .. tostring(add.alias))
+  local touch = entry.functions["vb_touch"]
+  assert(touch ~= nil, "vb_touch prototype not indexed")
+  assert(touch.kind == "Declare Sub", "expected 'Declare Sub', got " .. tostring(touch.kind))
+  local plain = entry.functions["plain"]
+  assert(plain ~= nil, "aliased standalone declare not indexed")
+  assert(plain.alias == "plain_c", "expected alias plain_c, got " .. tostring(plain.alias))
+end)
+
+check("autoend.classify maps block openers to End closers", function()
+  local autoend = require("verbose.autoend")
+  local cases = {
+    { "  If x <> 0 Then", "End If" },
+    { "Public If-less", nil },
+    { "While i < 10 Do", "End While" },
+    { "For i = 0 To 9", "End For" },
+    { "Match v With", "End Match" },
+    { "Select Case x", "End Select" },
+    { "With obj", "End With" },
+    { "Defer", "End Defer" },
+    { "Test \"hello\"", "End Test" },
+    { "Declare Extern", "End Declare" },
+    { "Public Function main() As Integer", "End Function" },
+    { "Private Sub helper()", "End Sub" },
+    { "Public Async Function go() As Integer", "End Function" },
+    { "Public Operator +(a As Vec, b As Vec) As Vec", "End Operator" },
+    { "Public Structure Point", "End Structure" },
+    { "Enum Color", "End Enum" },
+  }
+  for _, c in ipairs(cases) do
+    assert(autoend.classify(c[1]) == c[2],
+      string.format("classify(%q): expected %s, got %s", c[1], tostring(c[2]), tostring(autoend.classify(c[1]))))
+  end
+  -- Non-openers must stay nil (single-line forms, comments, declares)
+  local non_openers = {
+    "If x Then Return 1",
+    "Defer IoPrintLn(\"x\")",
+    "' If x Then",
+    "Declare Function x() As Integer",
+    "Dim y As Integer",
+    "Public Static mmio As Integer At 0x4000 = 0",
+    "End If",
+    "",
+  }
+  for _, s in ipairs(non_openers) do
+    assert(autoend.classify(s) == nil,
+      string.format("classify(%q) should be nil, got %s", s, tostring(autoend.classify(s))))
+  end
+end)
+
+check("autoend inserts the End closer when Enter is pressed at a block opener", function()
+  local autoend = require("verbose.autoend")
+  local real_mode = autoend._is_insert_mode
+  autoend._is_insert_mode = function() return true end -- `nvim -l` cannot enter insert mode
+
+  vim.cmd("enew")
+  local buf = vim.api.nvim_get_current_buf()
+  vim.bo[buf].expandtab = true
+  vim.bo[buf].shiftwidth = 2
+  -- Insert-mode cursors may rest one past EOL; normal-mode set_cursor clamps
+  -- to the last character, so allow it while positioning in this test.
+  vim.wo.virtualedit = "onemore"
+  autoend.attach(buf)
+
+  local cr = vim.api.nvim_replace_termcodes("<CR>", true, false, true)
+  local fire_enter = function()
+    vim.v.char = cr
+    vim.api.nvim_exec_autocmds("InsertCharPre", { buffer = buf })
+  end
+
+  -- 1) Cursor at EOL of an opener line -> Enter indents + inserts the closer
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "If x <> 0 Then" })
+  vim.api.nvim_win_set_cursor(0, { 1, 14 })
+  vim.api.nvim_buf_set_lines(buf, 1, 1, false, { "" }) -- the line Enter creates
+  fire_enter()
+  vim.wait(300, function()
+    local l = vim.api.nvim_buf_get_lines(buf, 1, 2, false)[1]
+    return l ~= nil and l ~= ""
+  end)
+  local l2 = vim.api.nvim_buf_get_lines(buf, 1, 2, false)[1]
+  assert(l2 == "  End If", "expected '  End If', got '" .. tostring(l2) .. "'")
+  local cur = vim.api.nvim_win_get_cursor(0)
+  assert(cur[1] == 2 and cur[2] == #l2, "cursor should rest at EOL of the closer, got " .. vim.inspect(cur))
+
+  -- 2) Enter mid-line must NOT trigger (cursor not at EOL)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "If x <> 0 Then" })
+  vim.api.nvim_win_set_cursor(0, { 1, 3 })
+  vim.api.nvim_buf_set_lines(buf, 1, 1, false, { "" })
+  fire_enter()
+  vim.wait(200, function() return false end)
+  local mid = vim.api.nvim_buf_get_lines(buf, 1, 2, false)[1]
+  assert(mid ~= nil and not mid:match("End If"), "mid-line Enter must not insert a closer, got '" .. tostring(mid) .. "'")
+
+  -- 3) A non-opener line must NOT trigger even with the cursor at EOL
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "Dim y As Integer" })
+  vim.api.nvim_win_set_cursor(0, { 1, 16 })
+  vim.api.nvim_buf_set_lines(buf, 1, 1, false, { "" })
+  fire_enter()
+  vim.wait(200, function() return false end)
+  local dim_next = vim.api.nvim_buf_get_lines(buf, 1, 2, false)[1]
+  assert(dim_next == nil or dim_next == "", "non-opener must not insert a closer, got '" .. tostring(dim_next) .. "'")
+
+  vim.cmd("bdelete!")
+  vim.wo.virtualedit = ""
+  autoend._is_insert_mode = real_mode
+end)
+
 print(string.format("\nSummary: %d/%d tests passed, %d failed.", passed, passed + failed, failed))
 if failed > 0 then
   vim.cmd("cquit 1")
